@@ -88,7 +88,7 @@ function scoopFns(p){
   var base = (R - s)*(R - s);
   var g = function(u){ return Math.sqrt(Math.max(0, rt - u*u)) - Math.sqrt(base); };
   var f = function(v){ return Math.sqrt(Math.max(0, rs - v*v)) - Math.sqrt(base); };
-  return {a:a, g:g, f:f, d:function(u,v){ return g(u) + f(v); }};
+  return {a:a, R:R, g:g, f:f, d:function(u,v){ return g(u) + f(v); }};
 }
 
 function metrics(p){
@@ -347,7 +347,7 @@ function inch(x){ return x.toFixed(3).replace(/0$/,'') + '"'; }
 function readRows(){
   var k = metrics(P);
   return [
-    ['Width',P.w],['Height',P.h],['Overall depth',P.depth],['Scoop depth',P.scoop],['Aperture diameter',P.ap],['Boundary offset',P.border],
+    ['Width',P.w],['Height',P.h],['Overall depth',P.depth],['Scoop depth',P.scoop],['Scoop sphere diameter',2*scoopFns(P).R],['Aperture diameter',P.ap],['Boundary offset',P.border],
     ['Waist (aperture edge to back)',P.depth-k.ringMax],
     ['Side wall at midpoint',P.depth-k.sideH],['Top and bottom wall at midpoint',P.depth-k.topH],
     ['Aperture edge to outer edge',(Math.min(P.w,P.h)-P.ap)/2]];
