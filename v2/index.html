@@ -1580,7 +1580,7 @@ function pieceBounds(){
   return {lo:[o.x-o.w/2, o.y-o.h/2, o.z-o.depth/2], hi:[o.x+o.w/2, o.y+o.h/2, o.z+o.depth/2]};
 }
 function floorStart(){ return Math.min(-HANG, pieceBounds().lo[1]); }
-function feet(){ return scene.floor.on ? scene.floor.c[1] : floorStart(); }
+function feet(){ return scene.floor.on || scene.floor.moved ? scene.floor.c[1] : floorStart(); }
 /* Where a surface starts: floor and ceiling centered on world zero, the front wall flat behind the pieces, the side wall halfway from zero to the floor's left edge. After that they are free. */
 function startPlane(k){
   var b=pieceBounds(), floor=floorStart();
@@ -1677,35 +1677,46 @@ function sceneAxis(i){ return sceneSel.k!=='person' || i<2; }   // the person wa
 function sceneStretches(i){ return !!sceneSel && sceneSel.k!=='person' && [0,2,1][i]!==PLANES[sceneSel.k].axis; }
 /* Move or stretch from how things were when the drag began. d is the pointer's travel on screen axes. */
 function sceneGrab(){ var o=scene[sceneSel.k]; return {o:o, x:o.x, z:o.z, c:o.c&&o.c.slice(), s:o.s&&o.s.slice()}; }
-function sceneMove(g,d){ if(!g.c){ g.o.x=g.x+d[0]; g.o.z=g.z+d[2]; } else g.o.c=g.c.map(function(c,i){ return c+d[i]; }); }
+function sceneMove(g,d){ g.o.moved=true; if(!g.c){ g.o.x=g.x+d[0]; g.o.z=g.z+d[2]; } else g.o.c=g.c.map(function(c,i){ return c+d[i]; }); }
 /* Stretching grows both sides equally from the center: the edge on the dragged side follows the pointer. Never under a foot across. */
-function sceneStretch(g,dir,by){ var i=dir[0]?0:dir[1]?1:2; g.o.s[i]=Math.max(12, g.s[i]+2*by); }
+function sceneStretch(g,dir,by){ var i=dir[0]?0:dir[1]?1:2; g.o.s[i]=Math.max(12, g.s[i]+2*by); g.o.moved=true; }
 
 function scenePlaces(){
-  var z={person:[scene.person.x, scene.person.z]};
-  Object.keys(PLANES).forEach(function(k){ z[k]=[scene[k].c.slice(), scene[k].s.slice()]; });
+  var z={person:[scene.person.x, scene.person.z, !!scene.person.moved]};
+  Object.keys(PLANES).forEach(function(k){ z[k]=[scene[k].c.slice(), scene[k].s.slice(), !!scene[k].moved]; });
   return z;
 }
 function setScenePlaces(z){
-  Object.keys(PLANES).forEach(function(k){ scene[k].c=z[k][0].slice(); scene[k].s=z[k][1].slice(); });
-  scene.person.x=z.person[0]; scene.person.z=z.person[1];
+  Object.keys(PLANES).forEach(function(k){ scene[k].c=z[k][0].slice(); scene[k].s=z[k][1].slice(); scene[k].moved=z[k][2]; });
+  scene.person.x=z.person[0]; scene.person.z=z.person[1]; scene.person.moved=z.person[2];
 }
-/* Turning something on puts it against the pieces as they are now, and older undo steps learn the new place. */
+/* The starting spot, against the pieces as they are now. */
+function startPlace(k){
+  if(k==='person'){ var b=pieceBounds(); scene.person.x=b.hi[0]+12+WIDE/2; scene.person.z=b.hi[2]+WIDE/2; }
+  else startPlane(k);
+}
+/* Once moved or stretched, something stays put through off and on. Until then, turning it on places it against the pieces,
+   and older undo steps that never moved it learn that place. */
 function sceneToggle(k){
   var o=scene[k]; o.on=!o.on;
-  if(o.on){
-    if(k==='person'){ var b=pieceBounds(); o.x=b.hi[0]+12+WIDE/2; o.z=b.hi[2]+WIDE/2; }
-    else startPlane(k);
-    var place=scenePlaces()[k], learn=function(state){ var z=JSON.parse(state); z.scene[k]=place; return JSON.stringify(z); };
+  if(o.on && !o.moved){
+    startPlace(k);
+    var place=scenePlaces()[k], learn=function(state){ var z=JSON.parse(state); if(!z.scene[k][z.scene[k].length-1]) z.scene[k]=place; return JSON.stringify(z); };
     hist=hist.map(learn); future=future.map(learn); last=learn(last);
-  } else if(sceneSel && sceneSel.k===k) sceneSel=null;
+  } else if(!o.on && sceneSel && sceneSel.k===k) sceneSel=null;
   draw();
+}
+/* Everything back to its starting spot and size. What is on stays on. Undo brings the old places back. */
+function sceneReset(){
+  Object.keys(scene).forEach(function(k){ scene[k].moved=false; startPlace(k); });
+  sceneSel=null; commit(); draw();
 }
 [['floor','Floor'],['ceil','Ceiling'],['front','Front wall'],['side','Side wall'],['person','Person']].forEach(function(n){
   var b=el('button',{type:'button',textContent:n[1]},$('scenebar'));
   b.setAttribute('data-k',n[0]); b.setAttribute('aria-pressed',false);
   b.onclick=function(){ sceneToggle(n[0]); b.className=scene[n[0]].on?'on':''; b.setAttribute('aria-pressed',scene[n[0]].on); };
 });
+el('button',{type:'button',id:'roomreset',textContent:'Reset room'},$('scenebar')).onclick=sceneReset;
 window.addEventListener('keydown',function(e){ if(e.key==='Escape' && sceneSel){ sceneSel=null; draw(); } });
 
 /* ---------- picking, selecting and dragging layers ---------- */
