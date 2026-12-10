@@ -79,6 +79,8 @@ small{color:#777}
 #axes button.on,#arrowsb.on{background:#222;color:#fff;border-color:#222}
 #axes{display:flex;gap:4px;align-items:center;margin-bottom:6px;font-size:12px}#axes button{min-width:30px}
 #turnbox{margin:8px 0;font-size:12px}#turnbox .turnhead{display:flex;justify-content:space-between}#turn{width:100%;margin:4px 0}#turnbox.off{opacity:.4}
+#instbox{margin-bottom:8px;font-size:12px}#instbox .btns{margin-bottom:4px}.insttag{font-size:10px;font-weight:bold;border:1px solid currentColor;border-radius:3px;padding:0 3px;margin-right:4px;align-self:center}.layer.sel .insttag{color:#fff}
+.surf .swtoggle{border:0;background:none;padding:2px 0;font-size:11px;color:#555;cursor:pointer}
 #gizmo{position:absolute;pointer-events:none;overflow:visible}
 #gizmo g{pointer-events:auto;cursor:grab;touch-action:none}
 #gizmo text{font:bold 11px sans-serif;user-select:none}
@@ -86,12 +88,12 @@ small{color:#777}
 </head>
 <body>
 <div id="app">
-  <div id="layers"><h2>Layers</h2><div class="btns" style="margin-bottom:8px"><button id="fitall">Fit frame (F)</button><button id="zoomsel">Zoom To Selected (Z)</button><button id="selall">Select all (Ctrl+A)</button><button id="seltouch">Select all overlapping</button></div><div class="btns" style="margin-bottom:8px"><button id="copyb">Copy</button><button id="pasteb" disabled>Paste</button></div><div id="axes" title="Which ways dragging an object can move it"><span>Drag moves</span><button data-a="x">X</button><button data-a="y">Y</button><button data-a="z">Z</button></div><div class="btns" style="margin-bottom:8px"><button id="arrowsb">Arrows (A)</button></div><div id="turnbox"><div class="turnhead"><label for="turn">Rotate Z</label><span id="turnval">0°</span></div><input type="range" id="turn" min="-180" max="180" step="15" value="0"><label><input type="checkbox" id="turnsnap" checked> Snap 15°</label></div><div id="layerlist"></div><small>Layers are lost when the page is closed or reloaded.</small></div>
+  <div id="layers"><h2>Layers</h2><div class="btns" style="margin-bottom:8px"><button id="fitall">Fit frame (F)</button><button id="zoomsel">Zoom To Selected (Z)</button><button id="selall">Select all (Ctrl+A)</button><button id="seltouch">Select all overlapping</button></div><div id="axes" title="Which ways dragging an object can move it"><span>Drag moves</span><button data-a="x">X</button><button data-a="y">Y</button><button data-a="z">Z</button></div><div class="btns" style="margin-bottom:8px"><button id="arrowsb">Arrows (A)</button></div><div id="turnbox"><div class="turnhead"><label for="turn">Rotate Z</label><span id="turnval">0°</span></div><input type="range" id="turn" min="-180" max="180" step="15" value="0"><label><input type="checkbox" id="turnsnap" checked> Snap 15°</label></div><div id="instbox"><div class="btns"><button id="copyb">Copy</button><button id="pasteb" disabled title="A separate piece">Paste unique</button><button id="pasteib" disabled title="A copy that shares the form of the copied piece">Paste instance</button></div><div class="btns"><button id="uniqb" title="Break the selected piece away from its set">Make unique</button></div></div><div id="layerlist"></div><small>Layers are lost when the page is closed or reloaded.</small></div>
   <div id="view">
     <canvas id="c"></canvas>
     <div id="views" class="btns"></div>
     <div id="readout" style="display:none"></div>
-    <div id="palette"><button id="colorsbtn">Colors</button><div id="swatches"></div></div>
+    <div id="palette"><button id="colorsbtn">Color panel</button><div id="swatches"></div></div>
   </div>
   <div id="panel">
     <h2>Options</h2>
@@ -704,9 +706,17 @@ SURF.forEach(function(s){
     show(); touched(key,'color'); draw();
   }
   sel.onchange = function(){ look[key].mat=sel.value; show(); touched(key,'mat'); draw(); commit(); };
+  var added = null;
+  col.onclick = function(){ added = null; };
   col.oninput = function(){ setColor(col.value); };
-  col.onchange = function(){ commit(); };
+  col.onchange = function(){ added = saveColor(col.value, added); commit(); };
+  var swb = el('button',{type:'button',className:'swtoggle',textContent:'Swatches \u25BE'},box);
   var sw = el('div',{className:'sw'},box);
+  sw.style.display='none'; swb.setAttribute('aria-expanded','false'); swb.setAttribute('aria-label',s[1]+' swatches');
+  swb.onclick = function(){
+    var open = sw.style.display==='none';
+    sw.style.display = open?'':'none'; swb.textContent = 'Swatches '+(open?'\u25B4':'\u25BE'); swb.setAttribute('aria-expanded',open);
+  };
   SWATCHES.forEach(function(c){
     var b = el('button',{title:c[1], onclick:function(){ setColor(c[0]); commit(); }},sw);
     b.style.background=c[0]; b.setAttribute('aria-label',s[1]+' '+c[1]);
@@ -734,8 +744,9 @@ function copyLook(from){
 function startLook(){
   var out = {}; SURF.forEach(function(s){ out[s[0]]={mat:'Painted, satin', color:'#0047ff', scale:1, rot:0, bright:1, con:1}; }); return out;
 }
+var lastUid = 0;
 function newLayer(p, looks, same_, lock_, x, y){
-  return {name:freeName('Layer '+(++count)), P:JSON.parse(JSON.stringify(p)), look:copyLook(looks), same:same_, lock:lock_, x:x, y:y, back:0, turn:0, visible:true};
+  return {name:freeName('Layer '+(++count)), P:JSON.parse(JSON.stringify(p)), look:copyLook(looks), same:same_, lock:lock_, x:x, y:y, back:0, turn:0, inst:0, uid:++lastUid, visible:true};
 }
 function stash(){   // write the edited values back into the selected layer
   if(!sel) return;
@@ -754,6 +765,7 @@ function enableControls(){
     var e=$(id); e.classList.toggle('off',off); e.inert = off;
   });
   showTurn();
+  showInst();
 }
 function select(l){
   if(l===sel) return;
@@ -849,13 +861,56 @@ function turnTo(value){
 $('turn').oninput = function(){ turnTo(+this.value); };
 $('turn').onchange = commit;
 $('turnsnap').onchange = function(){ $('turn').step = this.checked ? 15 : 1; showTurn(); };
+/* Instances: pieces with the same 'inst' number share their form and finishes.
+   Position and rotation stay separate. Whichever member changed is copied to the rest. */
+function setOf(l){ return l.inst ? layers.filter(function(x){ return x.inst===l.inst; }) : [l]; }
+function formSig(l){ return JSON.stringify([l.P, l.lock, l.look, l.same]); }
+function giveForm(from, to){
+  to.P = JSON.parse(JSON.stringify(from.P)); to.lock = from.lock;
+  to.look = copyLook(from.look); to.same = from.same;
+}
+function linkUp(){
+  if(!layers.some(function(l){ return l.inst; })) return;
+  stash();
+  var done = {}, reload = false;
+  layers.forEach(function(l){
+    if(!l.inst || done[l.inst]) return;
+    done[l.inst] = true;
+    var set = setOf(l), changed = set.filter(function(x){ return x.sig!==undefined && x.sig!==formSig(x); });
+    var from = changed.indexOf(sel)>=0 ? sel : changed[0];
+    if(from) set.forEach(function(x){
+      if(x===from || formSig(x)===formSig(from)) return;
+      giveForm(from, x); buffers(x, x.P); if(x===sel) reload = true;
+    });
+    set.forEach(function(x){ x.sig = formSig(x); });
+  });
+  if(reload) load();
+}
+function instTags(){
+  var tags = {}, n = 0;
+  layers.forEach(function(l){ if(l.inst && !(l.inst in tags) && setOf(l).length>1) tags[l.inst] = String.fromCharCode(65 + (n++ % 26)); });
+  return tags;
+}
+function linkedSelected(){ return turnList().filter(function(l){ return setOf(l).length>1; }); }
+function showInst(){
+  var linked = linkedSelected();
+  $('uniqb').disabled = !linked.length;
+}
+$('uniqb').onclick = function(){
+  var list = linkedSelected(); if(!list.length) return;
+  stash(); linkUp();
+  list.forEach(function(l){ l.inst = 0; delete l.sig; });
+  commit(); afterLayers();
+};
 function listLayers(){
   $('layerlist').innerHTML='';
   clipButtons();
+  var tags = instTags();
   layers.forEach(function(l){
     var row=el('div',{className:'layer'+((group.length?group.indexOf(l)>=0:l===sel)?' sel':'')+(l.visible?'':' hid')},$('layerlist'));
     var eye=el('button',{innerHTML:l.visible?EYE:EYE_OFF, title:l.visible?'Hide':'Show', onclick:function(){ toggle(l); }},row);
     eye.setAttribute('aria-label',(l.visible?'Hide ':'Show ')+l.name);
+    if(tags[l.inst]) el('span',{className:'insttag', textContent:tags[l.inst], title:'Instance set '+tags[l.inst]},row);
     el('button',{className:'name', textContent:l.name, title:'Double-click to rename', onclick:function(e){
       if(dropping){ takeFrom(l); return; }
       if(e.shiftKey){ shiftPick(l); return; }
@@ -899,7 +954,8 @@ $('clear').onclick = function(){
 var hist = [], future = [], last;
 function snapshot(){
   stash();
-  return JSON.stringify({layers:layers.map(function(l){ return {name:l.name, P:l.P, look:l.look, same:l.same, lock:l.lock, x:l.x, y:l.y, back:l.back, turn:l.turn, visible:l.visible}; }),
+  linkUp();
+  return JSON.stringify({layers:layers.map(function(l){ return {name:l.name, P:l.P, look:l.look, same:l.same, lock:l.lock, x:l.x, y:l.y, back:l.back, turn:l.turn, inst:l.inst, uid:l.uid, visible:l.visible}; }),
     sel:layers.indexOf(sel), count:count, bg:$('bg').value});
 }
 function buttons(){ $('undo').disabled = !hist.length; $('redo').disabled = !future.length; }
@@ -1302,19 +1358,20 @@ function selectTouching(){
 $('seltouch').onclick = selectTouching;
 /* Ctrl+C remembers the selected objects, Ctrl+V adds them as new layers to the right. Kept inside this page only. */
 var clip = null;
-function clipButtons(){ $('seltouch').disabled = !sel && !group.length; $('copyb').disabled = !sel && !group.length; $('pasteb').disabled = !clip; }
+function clipButtons(){ $('seltouch').disabled = !sel && !group.length; $('copyb').disabled = !sel && !group.length; $('pasteb').disabled = $('pasteib').disabled = !clip; }
 $('copyb').onclick = function(){ copySel(); clipButtons(); };
-$('pasteb').onclick = function(){ pasteClip(); };
+$('pasteb').onclick = function(){ pasteClip(false); };
+$('pasteib').onclick = function(){ pasteClip(true); };
 function copySel(){
   var list = group.length ? layers.filter(function(l){ return group.indexOf(l)>=0; }) : (sel ? [sel] : []);
   if(!list.length) return false;
   stash();
-  clip = list.map(function(l){ return JSON.parse(JSON.stringify({P:l.P, look:l.look, same:l.same, lock:l.lock, x:l.x, y:l.y, back:l.back, turn:l.turn})); });
+  clip = list.map(function(l){ return JSON.parse(JSON.stringify({P:l.P, look:l.look, same:l.same, lock:l.lock, x:l.x, y:l.y, back:l.back, turn:l.turn, uid:l.uid})); });
   return true;
 }
-function pasteClip(){
+function pasteClip(linked){
   if(!clip) return;
-  stash();
+  stash(); linkUp();
   var right = Math.max.apply(null, layers.map(function(l){ return box(l).x+extent(box(l))[0]/2; }));
   var left = Math.min.apply(null, clip.map(function(c){ return c.x-c.P.w/2; }));
   var widest = Math.max.apply(null, clip.map(function(c){ return c.P.w; }));
@@ -1322,6 +1379,13 @@ function pasteClip(){
   var made = clip.map(function(c){
     var l = newLayer(c.P, c.look, c.same, c.lock, c.x+shift, c.y);
     l.back = c.back; l.turn = c.turn;
+    if(linked){
+      var src = layers.filter(function(x){ return x.uid===c.uid; })[0];
+      if(src){   // join the copied piece's set, taking its form as it is now
+        if(!src.inst){ src.inst = 1 + Math.max.apply(null, layers.map(function(x){ return x.inst; })); }
+        l.inst = src.inst; giveForm(src, l);
+      } else c.uid = l.uid;   // the copied piece is gone: this one stands in for it from now on
+    }
     layers.push(l); buffers(l, l.P); return l;
   });
   sel = made[made.length-1]; group = made; load(); $('msg').textContent=''; commit(); afterLayers();
@@ -1331,7 +1395,7 @@ window.addEventListener('keydown',function(e){
   if(!(e.ctrlKey||e.metaKey) || e.altKey || e.shiftKey || (k!=='c' && k!=='v')) return;
   if(t.tagName==='TEXTAREA' || (t.tagName==='INPUT' && (t.type==='text' || t.type==='number'))) return;   // normal text copy and paste
   if(k==='c'){ if(String(window.getSelection())) return; if(copySel()){ e.preventDefault(); clipButtons(); } }
-  else if(clip){ e.preventDefault(); if(!e.repeat) pasteClip(); }
+  else if(clip){ e.preventDefault(); if(!e.repeat) pasteClip(false); }
 });
 window.addEventListener('keydown',function(e){
   if(!(e.ctrlKey||e.metaKey) || e.altKey || e.key.toLowerCase()!=='a') return;
@@ -1433,6 +1497,7 @@ function placeArrows(){
 }
 function draw(){ if(!pending){ pending=true; requestAnimationFrame(render); } }
 function render(){
+  linkUp();
   pending=false; if(!gl) return;
   var dpr=Math.min(2,window.devicePixelRatio||1), W=Math.round(cv.clientWidth*dpr), H=Math.round(cv.clientHeight*dpr);
   if(cv.width!==W||cv.height!==H){ cv.width=W; cv.height=H; }
@@ -1732,10 +1797,18 @@ function listSaved(){
     x.setAttribute('aria-label','Remove material '+m.mat);
   });
 }
-$('cwsave').onclick = function(){
-  var c = toHex(hsv);
-  if(saved.indexOf(c)<0){ saved.push(c); keepSaved(); listSaved(); $('swatches').scrollLeft = $('swatches').scrollWidth; }
-};
+/* Adds a color to the bottom row. 'swap' is one added moments ago from the same picker, to be replaced.
+   Returns the color if it is a new swatch from this picker. */
+function saveColor(c, swap){
+  if(swap===c) return swap;
+  var at = swap ? saved.indexOf(swap) : -1, had = saved.indexOf(c)>=0;
+  if(at>=0){ if(had) saved.splice(at,1); else saved[at]=c; }
+  else if(had) return null;
+  else saved.push(c);
+  keepSaved(); listSaved(); $('swatches').scrollLeft = $('swatches').scrollWidth;
+  return had ? null : c;
+}
+$('cwsave').onclick = function(){ saveColor(toHex(hsv)); };
 listSaved();
 
 function refresh(){ sync(); readout(); upload(); draw(); syncPicker(); }
