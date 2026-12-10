@@ -20,6 +20,9 @@ button,select{font:inherit;padding:4px 9px;border:1px solid #aaa;border-radius:4
 button:hover{background:#ececea}
 button:disabled{opacity:.45;cursor:default}
 .btns{display:flex;flex-wrap:wrap;gap:5px}
+button.info{flex:none;align-self:center;width:18px;height:18px;min-width:0;padding:0;border-radius:50%;font:italic bold 12px/16px Georgia,serif;text-align:center}
+#tip{position:fixed;z-index:50;box-sizing:border-box;width:230px;padding:9px 11px;background:#222;color:#fff;border-radius:6px;font-size:12px;line-height:1.4;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+#tip p{margin:0 0 5px} #tip p:last-child{margin:0}
 .surf{border:1px solid #ddd;border-radius:5px;padding:7px;margin-bottom:6px;background:#fff}
 .surf b{display:block;margin-bottom:4px}
 .surf .line{display:flex;gap:6px;align-items:center}
@@ -78,7 +81,7 @@ small{color:#777}
 #swatches .chip.matchip .use{border-radius:6px;background-size:cover}
 #swatches .divider{flex:none;width:1px;height:24px;background:#999;margin:0 4px}
 #axes button.on,#arrowsb.on{background:#222;color:#fff;border-color:#222}
-#axes{display:flex;gap:4px;align-items:center;margin-bottom:6px;font-size:12px}#axes button{min-width:30px}
+#axes{display:flex;gap:4px;align-items:center;margin-bottom:6px;font-size:12px}#axes button{min-width:30px}#axes button.info{min-width:0;padding:0}
 #turnbox{margin:8px 0;font-size:12px}#turnbox .turnhead{display:flex;justify-content:space-between}#turn{width:100%;margin:4px 0}#turnbox.off{opacity:.4}
 #instbox{margin-bottom:8px;font-size:12px}#instbox .btns{margin-bottom:4px}.insttag{font-size:10px;font-weight:bold;border:1px solid currentColor;border-radius:3px;padding:0 3px;margin-right:4px;align-self:center}.layer.sel .insttag{color:#fff}
 .surf .swtoggle{border:0;background:none;padding:2px 0;font-size:11px;color:#555;cursor:pointer}
@@ -89,7 +92,7 @@ small{color:#777}
 </head>
 <body>
 <div id="app">
-  <div id="layers"><h2>Layers</h2><div class="btns" style="margin-bottom:8px"><button id="fitall">Fit frame (F)</button><button id="zoomsel">Zoom To Selected (Z)</button><button id="selall">Select all (Ctrl+A)</button><button id="seltouch">Select all overlapping</button></div><div id="axes" title="Which ways dragging an object can move it"><span>Drag moves</span><button data-a="x">X</button><button data-a="y">Y</button><button data-a="z">Z</button></div><div class="btns" style="margin-bottom:8px"><button id="arrowsb">Arrows (A)</button></div><div id="turnbox"><div class="turnhead"><label for="turn">Rotate Z</label><span id="turnval">0°</span></div><input type="range" id="turn" min="-180" max="180" step="15" value="0"><label><input type="checkbox" id="turnsnap" checked> Snap 15°</label></div><div id="instbox"><div class="btns"><button id="copyb">Copy</button><button id="pasteb" disabled title="A separate piece">Paste unique</button><button id="pasteib" disabled title="A copy that shares the form of the copied piece">Paste instance</button></div><div class="btns"><button id="uniqb" title="Break the selected piece away from its set">Make unique</button></div></div><div id="layerlist"></div><small>Layers are lost when the page is closed or reloaded.</small></div>
+  <div id="layers"><h2>Layers</h2><div class="btns" style="margin-bottom:8px"><button id="fitall">Fit frame (F)</button><button id="zoomsel">Zoom To Selected (Z)</button><button id="selall">Select all (Ctrl+A)</button><button id="seltouch">Select all overlapping</button></div><div id="axes"><span>Drag moves</span><button data-a="x">X</button><button data-a="y">Y</button><button data-a="z">Z</button><button type="button" class="info" data-tip="drag" aria-label="About Drag moves" aria-expanded="false">i</button></div><div class="btns" style="margin-bottom:8px"><button id="arrowsb">Arrows (A)</button><button type="button" class="info" data-tip="arrows" aria-label="About Arrows" aria-expanded="false">i</button></div><div id="turnbox"><div class="turnhead"><label for="turn">Rotate Z</label><span id="turnval">0°</span></div><input type="range" id="turn" min="-180" max="180" step="15" value="0"><label><input type="checkbox" id="turnsnap" checked> Snap 15°</label></div><div id="instbox"><div class="btns"><button id="copyb">Copy</button><button id="pasteb" disabled>Paste unique</button><button id="pasteib" disabled>Paste instance</button><button type="button" class="info" data-tip="copy" aria-label="About copy and paste" aria-expanded="false">i</button></div><div class="btns"><button id="uniqb">Make unique</button></div></div><div id="layerlist"></div><small>Layers are lost when the page is closed or reloaded.</small></div>
   <div id="view">
     <canvas id="c"></canvas>
     <div id="topbar"><div id="views" class="btns"></div><div id="scenebar" class="btns"></div></div>
@@ -1428,7 +1431,7 @@ function camera(){
 var pending=false;
 /* ---------- axis toggles and move arrows ---------- */
 var freeAxis = {x:true, y:false, z:true}, arrowsOn = true;
-Array.prototype.forEach.call(document.querySelectorAll('#axes button'), function(b){
+Array.prototype.forEach.call(document.querySelectorAll('#axes button[data-a]'), function(b){
   var a = b.getAttribute('data-a');
   var show = function(){ b.className = freeAxis[a]?'on':''; b.setAttribute('aria-pressed',freeAxis[a]); };
   b.onclick = function(){ freeAxis[a] = !freeAxis[a]; show(); };
@@ -1718,6 +1721,39 @@ function sceneReset(){
 });
 el('button',{type:'button',id:'roomreset',textContent:'Reset room'},$('scenebar')).onclick=sceneReset;
 window.addEventListener('keydown',function(e){ if(e.key==='Escape' && sceneSel){ sceneSel=null; draw(); } });
+
+/* ---------- the small i buttons: a short note on mouse over, or on a click or tap ---------- */
+(function(){
+  var TIPS = {
+    copy: ['<b>Copy</b> remembers the selected pieces.', '<b>Paste unique</b> adds a separate copy. Changing it leaves the original alone.',
+      '<b>Paste instance</b> adds a linked copy. A change to the form or materials of one shows on all of them.', '<b>Make unique</b> unlinks the selected piece, so it can be changed on its own.'],
+    drag: ['Sets which directions a piece can move when you drag it. A dark button is on.', '<b>X</b> is side to side, <b>Y</b> is front to back, <b>Z</b> is up and down.',
+      'Dragging follows the view. To drag front to back, turn Y on and use the Top or Side view.'],
+    arrows: ['Shows or hides the move arrows on the selection. The A key does the same.', 'Drag an arrow to move in that one direction only.', 'Red is X, green is Y, blue is Z.']
+  };
+  var tip = document.createElement('div'); tip.id='tip'; tip.setAttribute('role','tooltip'); tip.style.display='none'; document.body.appendChild(tip);
+  var from = null, pinned = false;
+  function show(b){
+    if(from && from!==b) from.setAttribute('aria-expanded',false);
+    from = b; b.setAttribute('aria-expanded',true);
+    tip.innerHTML = TIPS[b.getAttribute('data-tip')].map(function(t){ return '<p>'+t+'</p>'; }).join('');
+    tip.style.display='';
+    var r=b.getBoundingClientRect(), x=r.right+8, y=r.top-6;
+    if(x+tip.offsetWidth>window.innerWidth-6) x=Math.max(6, window.innerWidth-tip.offsetWidth-6);
+    if(y+tip.offsetHeight>window.innerHeight-6) y=Math.max(6, r.top-tip.offsetHeight-6);
+    tip.style.left=x+'px'; tip.style.top=y+'px';
+  }
+  function hide(){ if(from) from.setAttribute('aria-expanded',false); from=null; pinned=false; tip.style.display='none'; }
+  Array.prototype.forEach.call(document.querySelectorAll('button.info'), function(b){
+    b.addEventListener('pointerenter',function(e){ if(e.pointerType==='mouse' && !pinned) show(b); });
+    b.addEventListener('pointerleave',function(e){ if(e.pointerType==='mouse' && !pinned) hide(); });
+    b.addEventListener('click',function(){ if(pinned && from===b) hide(); else { show(b); pinned=true; } });
+  });
+  document.addEventListener('pointerdown',function(e){ if(from && !tip.contains(e.target) && !e.target.closest('button.info')) hide(); }, true);
+  window.addEventListener('keydown',function(e){ if(e.key==='Escape') hide(); });
+  window.addEventListener('resize',hide);
+  $('layers').addEventListener('scroll',hide);
+})();
 
 /* ---------- picking, selecting and dragging layers ---------- */
 function ray(e){
